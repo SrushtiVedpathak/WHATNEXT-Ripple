@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Situations — WhatNext: Ripple</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/admin-theme.css" />
+  <style>
+    .page-heading { margin: 28px 0 22px; }
+    .page-heading h1 { margin-bottom: 8px; }
+    .page-heading p { color: var(--text-dim); }
+    .back-link { color: #c071ff; }
+    .notice { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+    .choice-editor { margin: 18px 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: rgba(5, 5, 20, 0.35); }
+    .choice-editor h4 { margin: 0 0 14px; }
+    .choice-row { position: relative; margin: 12px 0; padding: 16px; border: 1px solid rgba(151, 128, 255, 0.18); border-radius: 10px; }
+    .choice-row h5 { margin: 0 0 12px; color: #c071ff; }
+    .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+    .form-actions, .item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .form-actions { margin-top: 18px; }
+    .situation-card h3 { margin-bottom: 8px; }
+    .situation-description { color: var(--text-dim); white-space: pre-wrap; }
+    .choice-summary { margin: 12px 0 0; padding-left: 20px; color: var(--text-dim); }
+    .choice-summary li { margin: 5px 0; }
+    .is-hidden { display: none; }
+    @media (max-width: 620px) {
+      .field-grid { grid-template-columns: 1fr; }
+      .choice-row { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="topbar">
+    <div class="logo">WhatNext: <span>Ripple</span> Admin</div>
+    <div class="item-actions">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="scenarios.html">Scenarios</a>
+      <a href="../index.html">User View</a>
+      <a href="#" onclick="logout(); return false;">Log Out</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <a class="back-link" href="scenarios.html">← Back to Scenarios</a>
+    <header class="page-heading">
+      <h1 id="page-title">Manage Situations</h1>
+      <p id="scenario-description">Loading scenario...</p>
+    </header>
+
+    <div id="error" class="error-text notice is-hidden" role="alert"></div>
+    <div id="success" class="success-text notice is-hidden" role="status"></div>
+    <div id="loading" class="subtitle">Loading situations...</div>
+
+    <section id="editor" class="card is-hidden" aria-labelledby="form-title">
+      <h2 id="form-title">Add a Situation</h2>
+      <input type="hidden" id="edit-id" />
+
+      <label for="title">Situation title</label>
+      <input id="title" type="text" maxlength="160" placeholder="The project deadline is approaching" required />
+
+      <label for="description">Description</label>
+      <textarea id="description" rows="4" placeholder="Explain what is happening to the user." required></textarea>
+
+      <div class="field-grid">
+        <div>
+          <label for="time-limit">Decision time limit (seconds)</label>
+          <input id="time-limit" type="number" min="1" step="1" value="30" required />
+        </div>
+        <div>
+          <label class="check-label" for="is-final">
+            <input id="is-final" type="checkbox" style="width:auto; margin:0 8px 0 0;" />
+            This is a final situation
+          </label>
+        </div>
+      </div>
+
+      <div id="final-outcome-group" class="is-hidden">
+        <label for="final-outcome">Final outcome text</label>
+        <textarea id="final-outcome" rows="3" placeholder="Describe the final result of the user's journey."></textarea>
+      </div>
+
+      <section id="choices-section" class="choice-editor" aria-labelledby="choices-title">
+        <h4 id="choices-title">Choices</h4>
+        <p class="subtitle">For each choice, add what it does and optionally connect it to another situation. Leave “Next situation” as End to finish the journey after this choice.</p>
+        <div id="choice-list"></div>
+        <button id="add-choice" class="btn secondary" type="button">+ Add Choice</button>
+      </section>
+
+      <div class="form-actions">
+        <button id="save-button" class="btn" type="button">Save Situation</button>
+        <button id="cancel-button" class="btn secondary" type="button">Cancel</button>
+      </div>
+    </section>
+
+    <div class="flex-between mb-16">
+      <h2>Situations</h2>
+      <button id="new-button" class="btn" type="button">+ Add Situation</button>
+    </div>
+    <p class="notice">The first situation you create becomes the scenario's starting point. Create the other situations first, then edit choices to link them into the decision path.</p>
+    <div id="situation-list"></div>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script>
+    requireAuth();
+
+    const scenarioId = new URLSearchParams(window.location.search).get('scenarioId');
+    const situationList = document.getElementById('situation-list');
+    const editor = document.getElementById('editor');
+    const choiceList = document.getElementById('choice-list');
+    const finalCheckbox = document.getElementById('is-final');
+    const situationsById = new Map();
+    let scenario = null;
+    let situations = [];
+
+    document.getElementById('new-button').addEventListener('click', openCreateForm);
+    document.getElementById('add-choice').addEventListener('click', () => addChoiceRow());
+    document.getElementById('save-button').addEventListener('click', saveSituation);
+    document.getElementById('cancel-button').addEventListener('click', closeForm);
+    finalCheckbox.addEventListener('change', updateFinalFields);
+
+    choiceList.addEventListener('click', event => {
+      if (event.target.matches('[data-remove-choice]')) {
+        event.target.closest('.choice-row').remove();
+        renumberChoices();
+      }
+    });
+
+    if (!getToken()) {
+      requireAuth();
+    } else if (!scenarioId) {
+      showError('No scenario was selected. Return to Scenario Management and choose Situations.');
+      document.getElementById('loading').classList.add('is-hidden');
+      document.getElementById('new-button').disabled = true;
+    } else {
+      loadPage();
+    }
+
+    async function loadPage() {
+      try {
+        [scenario, situations] = await Promise.all([
+          api.getScenario(scenarioId),
+          api.getScenarioSituations(scenarioId),
+        ]);
+        document.getElementById('page-title').textContent = `Situations: ${scenario.title}`;
+        document.getElementById('scenario-description').textContent = scenario.description;
+        situationsById.clear();
+        situations.forEach(situation => situationsById.set(String(situation._id), situation));
+        renderSituations();
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        document.getElementById('loading').classList.add('is-hidden');
+      }
+    }
+
+    function renderSituations() {
+      if (!situations.length) {
+        situationList.innerHTML = '<p class="subtitle">No situations yet. Add the first situation to make it the starting point.</p>';
+        return;
+      }
+
+      situationList.innerHTML = situations.map(situation => {
+        const isStarting = String(scenario.startingSituation || '') === String(situation._id);
+        const choices = situation.choices || [];
+        return `
+          <article class="card situation-card">
+            <div class="flex-between">
+              <div>
+                <h3>${escapeHtml(situation.title)}</h3>
+                ${isStarting ? '<span class="badge">Starting situation</span>' : ''}
+                ${situation.isFinal ? '<span class="badge">Final situation</span>' : ''}
+                <span class="badge">${Number(situation.timeLimitSeconds) || 30}s</span>
+              </div>
+              <div class="item-actions">
+                <button class="btn secondary" type="button" data-edit="${escapeHtml(situation._id)}">Edit</button>
+                <button class="btn danger" type="button" data-delete="${escapeHtml(situation._id)}">Delete</button>
+              </div>
+            </div>
+            <p class="situation-description">${escapeHtml(situation.description)}</p>
+            ${situation.isFinal && situation.finalOutcomeText ? `<p><strong>Outcome:</strong> ${escapeHtml(situation.finalOutcomeText)}</p>` : ''}
+            ${choices.length ? `<ul class="choice-summary">${choices.map(choice => `<li>${escapeHtml(choice.text)} → ${escapeHtml(getNextSituationTitle(choice.nextSituation))}</li>`).join('')}</ul>` : '<p class="subtitle">No choices added.</p>'}
+          </article>`;
+      }).join('');
+    }
+
+    situationList.addEventListener('click', event => {
+      const editButton = event.target.closest('[data-edit]');
+      if (editButton) {
+        editSituation(editButton.dataset.edit);
+        return;
+      }
+
+      const deleteButton = event.target.closest('[data-delete]');
+      if (deleteButton) deleteSituation(deleteButton.dataset.delete);
+    });
+
+    function openCreateForm() {
+      document.getElementById('form-title').textContent = 'Add a Situation';
+      document.getElementById('edit-id').value = '';
+      document.getElementById('title').value = '';
+      document.getElementById('description').value = '';
+      document.getElementById('time-limit').value = '30';
+      document.getElementById('final-outcome').value = '';
+      finalCheckbox.checked = false;
+      choiceList.replaceChildren();
+      addChoiceRow();
+      updateFinalFields();
+      editor.classList.remove('is-hidden');
+      document.getElementById('title').focus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function editSituation(id) {
+      const situation = situationsById.get(String(id));
+      if (!situation) {
+        showError('That situation is no longer in the list. Reload the page and try again.');
+        return;
+      }
+
+      document.getElementById('form-title').textContent = 'Edit Situation';
+      document.getElementById('edit-id').value = situation._id;
+      document.getElementById('title').value = situation.title || '';
+      document.getElementById('description').value = situation.description || '';
+      document.getElementById('time-limit').value = situation.timeLimitSeconds || 30;
+      document.getElementById('final-outcome').value = situation.finalOutcomeText || '';
+      finalCheckbox.checked = Boolean(situation.isFinal);
+      choiceList.replaceChildren();
+      (situation.choices || []).forEach(choice => addChoiceRow(choice));
+      if (!situation.isFinal && !(situation.choices || []).length) addChoiceRow();
+      updateFinalFields();
+      editor.classList.remove('is-hidden');
+      document.getElementById('title').focus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function addChoiceRow(choice = {}) {
+      const row = document.createElement('div');
+      row.className = 'choice-row';
+      row.innerHTML = `
+        <h5 class="choice-heading"></h5>
+        <label>Choice text</label>
+        <input data-field="text" type="text" maxlength="200" placeholder="What can the user choose?" value="${escapeAttribute(choice.text || '')}" />
+        <label>Consequence</label>
+        <textarea data-field="consequence" rows="2" placeholder="What happens immediately after this choice?">${escapeHtml(choice.consequence || '')}</textarea>
+        <label>Next situation</label>
+        <select data-field="nextSituation">${getSituationOptions(choice.nextSituation)}</select>
+        <div class="field-grid">
+          <div><label>Score change</label><input data-field="score" type="number" step="1" value="${Number(choice.score) || 0}" /></div>
+          <div><label>Budget change</label><input data-field="budgetChange" type="number" step="1" value="${Number(choice.budgetChange) || 0}" /></div>
+          <div><label>Risk change</label><input data-field="riskChange" type="number" step="1" value="${Number(choice.riskChange) || 0}" /></div>
+          <div><label>Resource change</label><input data-field="resourceChange" type="number" step="1" value="${Number(choice.resourceChange) || 0}" /></div>
+        </div>
+        <button class="btn secondary" type="button" data-remove-choice>Remove Choice</button>`;
+      choiceList.appendChild(row);
+      renumberChoices();
+    }
+
+    function getSituationOptions(selectedId) {
+      const selected = String(selectedId || '');
+      const options = situations
+        .map(situation => `<option value="${escapeAttribute(situation._id)}" ${String(situation._id) === selected ? 'selected' : ''}>${escapeHtml(situation.title)}</option>`)
+        .join('');
+      return `<option value="">End journey</option>${options}`;
+    }
+
+    function updateFinalFields() {
+      const isFinal = finalCheckbox.checked;
+      document.getElementById('final-outcome-group').classList.toggle('is-hidden', !isFinal);
+      document.getElementById('choices-section').classList.toggle('is-hidden', isFinal);
+    }
+
+    function renumberChoices() {
+      choiceList.querySelectorAll('.choice-row').forEach((row, index) => {
+        row.querySelector('.choice-heading').textContent = `Choice ${index + 1}`;
+      });
+    }
+
+    async function saveSituation() {
+      const id = document.getElementById('edit-id').value;
+      const isFinal = finalCheckbox.checked;
+      const title = document.getElementById('title').value.trim();
+      const description = document.getElementById('description').value.trim();
+      const timeLimitSeconds = Number(document.getElementById('time-limit').value);
+
+      if (!title || !description) {
+        showError('A title and description are required.');
+        return;
+      }
+      if (!Number.isInteger(timeLimitSeconds) || timeLimitSeconds < 1) {
+        showError('Time limit must be a whole number greater than zero.');
+        return;
+      }
+
+      const choices = isFinal ? [] : Array.from(choiceList.querySelectorAll('.choice-row')).map(row => {
+        const value = name => row.querySelector(`[data-field="${name}"]`).value.trim();
+        const number = name => Number(value(name));
+        return {
+          text: value('text'),
+          consequence: value('consequence'),
+          nextSituation: value('nextSituation') || null,
+          score: number('score'),
+          budgetChange: number('budgetChange'),
+          riskChange: number('riskChange'),
+          resourceChange: number('resourceChange'),
+        };
+      });
+
+      if (!isFinal && (!choices.length || choices.some(choice => !choice.text || !choice.consequence))) {
+        showError('Add at least one choice, and fill in its text and consequence.');
+        return;
+      }
+
+      const payload = {
+        scenarioId,
+        title,
+        description,
+        choices,
+        isFinal,
+        finalOutcomeText: isFinal ? document.getElementById('final-outcome').value.trim() : null,
+        timeLimitSeconds,
+      };
+      const saveButton = document.getElementById('save-button');
+      saveButton.disabled = true;
+
+      try {
+        if (id) {
+          await api.updateSituation(id, payload);
+          showSuccess('Situation updated.');
+        } else {
+          await api.createSituation(payload);
+          showSuccess('Situation added.');
+        }
+        closeForm();
+        await loadPage();
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        saveButton.disabled = false;
+      }
+    }
+
+    async function deleteSituation(id) {
+      const situation = situationsById.get(String(id));
+      if (!situation) return;
+      if (!window.confirm(`Delete "${situation.title}"? Choices that link to it will no longer lead to that situation.`)) return;
+
+      try {
+        await api.deleteSituation(id);
+        showSuccess('Situation deleted.');
+        await loadPage();
+      } catch (error) {
+        showError(error.message);
+      }
+    }
+
+    function closeForm() {
+      editor.classList.add('is-hidden');
+    }
+
+    function getNextSituationTitle(id) {
+      if (!id) return 'End journey';
+      const situation = situationsById.get(String(id));
+      return situation ? situation.title : 'Unknown situation';
+    }
+
+    function showError(message) {
+      const element = document.getElementById('error');
+      element.textContent = message;
+      element.classList.remove('is-hidden');
+      document.getElementById('success').classList.add('is-hidden');
+    }
+
+    function showSuccess(message) {
+      const element = document.getElementById('success');
+      element.textContent = message;
+      element.classList.remove('is-hidden');
+      document.getElementById('error').classList.add('is-hidden');
+    }
+
+    function escapeHtml(value) {
+      const element = document.createElement('div');
+      element.textContent = String(value ?? '');
+      return element.innerHTML;
+    }
+
+    function escapeAttribute(value) {
+      return escapeHtml(value).replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>

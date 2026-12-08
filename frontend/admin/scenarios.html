@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Scenarios — WhatNext: Ripple</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/admin-theme.css" />
+</head>
+<body>
+  <nav class="topbar">
+    <div class="logo">WhatNext: <span>Ripple</span> Admin</div>
+    <div>
+      <a href="dashboard.html" style="color: var(--text-dim); font-size: 14px; margin-right: 16px;">Dashboard</a>
+      <a href="../index.html" style="color: var(--text-dim); font-size: 14px; margin-right: 16px;">User View</a>
+      <a href="#" onclick="logout()" style="color: var(--text-dim); font-size: 14px;">Log Out</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="flex-between">
+      <h2>Scenario Management</h2>
+      <button class="btn" onclick="openCreateForm()">+ Create Scenario</button>
+    </div>
+
+    <div id="error" class="error-text" style="display:none;"></div>
+    <div id="success" class="success-text" style="display:none;"></div>
+
+    <div id="form-card" class="card" style="display:none;">
+      <h3 id="form-title">Create Scenario</h3>
+      <input type="hidden" id="edit-id" />
+      <label>Title</label>
+      <input type="text" id="title" placeholder="Event Management" />
+      <label>Description</label>
+      <textarea id="description" rows="3" placeholder="Manage a college event with limited budget..."></textarea>
+      <label>Category</label>
+      <input type="text" id="category" placeholder="Management" />
+      <label>Difficulty</label>
+      <select id="difficulty">
+        <option value="Easy">Easy</option>
+        <option value="Medium" selected>Medium</option>
+        <option value="Hard">Hard</option>
+      </select>
+      <div style="display:flex; gap: 10px;">
+        <button class="btn" onclick="saveScenario()">Save</button>
+        <button class="btn secondary" onclick="closeForm()">Cancel</button>
+      </div>
+    </div>
+
+    <div id="loading" class="subtitle">Loading scenarios...</div>
+    <div id="scenario-list"></div>
+  </div>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script>
+    requireAuth();
+    loadScenarios();
+
+    async function loadScenarios() {
+      const listEl = document.getElementById('scenario-list');
+      try {
+        const scenarios = await api.getScenarios();
+        document.getElementById('loading').style.display = 'none';
+
+        if (!scenarios.length) {
+          listEl.innerHTML = '<p class="subtitle">No scenarios yet. Create one above.</p>';
+          return;
+        }
+
+        listEl.innerHTML = scenarios.map(s => `
+          <div class="card">
+            <div class="flex-between">
+              <div>
+                <h3>${escapeHtml(s.title)}</h3>
+                <span class="badge ${s.difficulty.toLowerCase()}">${s.difficulty}</span>
+                <span class="badge">${escapeHtml(s.category)}</span>
+                ${!s.startingSituation ? '<span class="badge" style="color:var(--warning); border-color:var(--warning);">No starting situation</span>' : ''}
+              </div>
+              <div style="display:flex; gap: 8px;">
+                <button class="btn secondary" onclick="manageSituations('${s._id}')">Situations</button>
+                <button class="btn secondary" onclick="editScenario('${s._id}')">Edit</button>
+                <button class="btn danger" onclick="deleteScenario('${s._id}')">Delete</button>
+              </div>
+            </div>
+            <p class="subtitle" style="margin-top: 10px;">${escapeHtml(s.description)}</p>
+          </div>
+        `).join('');
+      } catch (err) {
+        document.getElementById('loading').style.display = 'none';
+        showError(err.message);
+      }
+    }
+
+    function openCreateForm() {
+      document.getElementById('form-title').textContent = 'Create Scenario';
+      document.getElementById('edit-id').value = '';
+      document.getElementById('title').value = '';
+      document.getElementById('description').value = '';
+      document.getElementById('category').value = '';
+      document.getElementById('difficulty').value = 'Medium';
+      document.getElementById('form-card').style.display = 'block';
+      window.scrollTo(0, 0);
+    }
+
+    async function editScenario(id) {
+      try {
+        const s = await api.getScenario(id);
+        document.getElementById('form-title').textContent = 'Edit Scenario';
+        document.getElementById('edit-id').value = s._id;
+        document.getElementById('title').value = s.title;
+        document.getElementById('description').value = s.description;
+        document.getElementById('category').value = s.category;
+        document.getElementById('difficulty').value = s.difficulty;
+        document.getElementById('form-card').style.display = 'block';
+        window.scrollTo(0, 0);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function closeForm() {
+      document.getElementById('form-card').style.display = 'none';
+    }
+
+    async function saveScenario() {
+      const id = document.getElementById('edit-id').value;
+      const payload = {
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        category: document.getElementById('category').value.trim() || 'General',
+        difficulty: document.getElementById('difficulty').value,
+      };
+
+      if (!payload.title || !payload.description) {
+        showError('Title and description are required.');
+        return;
+      }
+
+      try {
+        if (id) {
+          await api.updateScenario(id, payload);
+          showSuccess('Scenario updated.');
+        } else {
+          await api.createScenario(payload);
+          showSuccess('Scenario created.');
+        }
+        closeForm();
+        loadScenarios();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    async function deleteScenario(id) {
+      if (!confirm('Delete this scenario and all its situations? This cannot be undone.')) return;
+      try {
+        await api.deleteScenario(id);
+        showSuccess('Scenario deleted.');
+        loadScenarios();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function manageSituations(id) {
+      window.location.href = `situations.html?scenarioId=${id}`;
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('error');
+      el.style.display = 'block';
+      el.textContent = msg;
+      document.getElementById('success').style.display = 'none';
+      setTimeout(() => el.style.display = 'none', 5000);
+    }
+
+    function showSuccess(msg) {
+      const el = document.getElementById('success');
+      el.style.display = 'block';
+      el.textContent = msg;
+      document.getElementById('error').style.display = 'none';
+      setTimeout(() => el.style.display = 'none', 3000);
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>

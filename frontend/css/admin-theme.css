@@ -1,0 +1,203 @@
+:root {
+  --bg: #060513;
+  --panel: rgba(14, 10, 36, 0.88);
+  --panel-light: rgba(255, 255, 255, 0.055);
+  --border: rgba(151, 128, 255, 0.25);
+  --text: #f6f3ff;
+  --text-dim: #a39bc4;
+  --accent: #8d4dff;
+  --accent-hover: #b06cff;
+  --danger: #ff6f9f;
+  --success: #65e6a4;
+  --warning: #ffc857;
+}
+
+body {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 15% 30%, rgba(111, 53, 255, 0.2), transparent 30%),
+    radial-gradient(circle at 85% 80%, rgba(239, 103, 255, 0.12), transparent 30%),
+    var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+nav.topbar {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(4, 5, 16, 0.78);
+  backdrop-filter: blur(18px);
+}
+
+nav.topbar .logo span {
+  color: #c071ff;
+}
+
+.container {
+  max-width: 1040px;
+  padding-top: 42px;
+  padding-bottom: 56px;
+}
+
+.card {
+  border-color: var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.28);
+}
+
+.card:hover {
+  border-color: rgba(176, 108, 255, 0.58);
+}
+
+.btn {
+  background: linear-gradient(110deg, var(--accent), #c071ff);
+  color: #fff;
+}
+
+.btn:hover {
+  background: linear-gradient(110deg, #a36aff, #ef67ff);
+}
+
+.btn.secondary {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text);
+}
+
+.btn.secondary:hover {
+  border-color: #b06cff;
+  background: rgba(141, 77, 255, 0.14);
+}
+
+input,
+select,
+textarea {
+  border-color: rgba(151, 128, 255, 0.28);
+  background: rgba(5, 5, 20, 0.78);
+  color: var(--text);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #b06cff;
+  outline: 2px solid rgba(176, 108, 255, 0.2);
+}
+
+.badge {
+  border-color: rgba(151, 128, 255, 0.25);
+  background: rgba(255, 255, 255, 0.055);
+  color: #c9c0e8;
+}
+
+.error-text,
+#error {
+  color: #ff86a8;
+}
+
+.success-text {
+  color: var(--success);
+}
+
+.admin-form-page .top-line {
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #8d4dff, #ef67ff, transparent);
+}
+
+.admin-form-page .container {
+  width: min(90%, 700px);
+  padding-top: 68px;
+}
+
+.admin-form-page .back {
+  display: inline-block;
+  margin-bottom: 25px;
+  color: #c071ff;
+  font-size: 14px;
+}
+
+.admin-form-page .back:hover {
+  color: #ef67ff;
+}
+
+.admin-form-page h1 {
+  margin: 0 0 10px;
+  font-size: clamp(32px, 6vw, 42px);
+  letter-spacing: 1px;
+}
+
+.admin-form-page .subtitle {
+  margin-bottom: 35px;
+}
+
+.admin-form-page .card {
+  padding: 35px;
+}
+
+.admin-form-page .form-group {
+  margin-bottom: 22px;
+}
+
+.admin-form-page label {
+  margin-bottom: 8px;
+  color: #d2c9ed;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.admin-form-page input {
+  padding: 14px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.admin-form-page button {
+  width: 100%;
+  padding: 15px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(110deg, #8d4dff, #c071ff);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-form-page button:hover {
+  background: linear-gradient(110deg, #a36aff, #ef67ff);
+}
+
+.admin-form-page button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+#message {
+  display: none;
+  margin-top: 20px;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+#message.success {
+  display: block;
+  border: 1px solid rgba(101, 230, 164, 0.6);
+  background: rgba(101, 230, 164, 0.1);
+  color: #8af0ba;
+}
+
+#message.error {
+  display: block;
+  border: 1px solid rgba(255, 111, 159, 0.65);
+  background: rgba(255, 111, 159, 0.1);
+  color: #ff9db9;
+}
+
+@media (max-width: 600px) {
+  .admin-form-page .card {
+    padding: 24px;
+  }
+}
